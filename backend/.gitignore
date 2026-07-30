@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+*.log
+
+# Local SQLite databases
+*.db
+*.db-journal
+prisma/dev.db
+prisma/*.db
+
+# Seed output + local run logs
+prisma/.seed-ids.json
+*.out
+
+# Env (keep .env.example committed)
+.env
