@@ -3,8 +3,15 @@
 Idempotent: safe to run repeatedly. Existing rows are matched by slug / sku /
 email and updated in place rather than duplicated.
 
-    python -m app.seed              # settings + admin + catalog
-    python -m app.seed --demo       # also creates a demo customer + address
+    python -m app.seed                  # settings + admin + catalog
+    python -m app.seed --demo           # also creates a demo customer + address
+    python -m app.seed --only-if-empty  # first boot only; see below
+
+`--only-if-empty` does nothing once a catalog exists. It is there for platforms
+that give no shell access, where seeding has to happen from the start command.
+Running the plain seed on every boot would be wrong: it re-applies the prices,
+names and descriptions in this file, silently undoing anything the shop owner
+edited in the admin console, and re-activates products they had hidden.
 """
 
 from __future__ import annotations
@@ -13,7 +20,7 @@ import argparse
 from typing import Any
 
 from slugify import slugify
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings as app_settings
@@ -515,7 +522,18 @@ def seed_demo_customer(db: Session) -> User:
     return user
 
 
-def run(*, include_demo: bool = False) -> None:
+def catalog_is_empty(db: Session) -> bool:
+    """True when no products exist, i.e. this database has never been seeded."""
+    return not db.scalar(select(func.count()).select_from(Product))
+
+
+def run(*, include_demo: bool = False, only_if_empty: bool = False) -> None:
+    if only_if_empty:
+        with SessionLocal() as db:
+            if not catalog_is_empty(db):
+                print("Catalog already present; leaving it alone (--only-if-empty).")
+                return
+
     print("Seeding Abhinav Marketing database")
     with SessionLocal() as db:
         seed_settings(db)
@@ -549,8 +567,16 @@ def main() -> None:
         action="store_true",
         help="also create a demo customer with a serviceable Visakhapatnam address",
     )
+    parser.add_argument(
+        "--only-if-empty",
+        action="store_true",
+        help=(
+            "do nothing if any product already exists. For first-boot seeding on "
+            "hosts with no shell, where this runs on every restart."
+        ),
+    )
     args = parser.parse_args()
-    run(include_demo=args.demo)
+    run(include_demo=args.demo, only_if_empty=args.only_if_empty)
 
 
 if __name__ == "__main__":

@@ -9,9 +9,11 @@ const nextConfig = {
 
   // Emits .next/standalone with a self-contained server.js and only the
   // node_modules actually reached at runtime. That is what the container image
-  // copies, which keeps it small enough to stay inside Artifact Registry's free
-  // storage tier. Harmless for `next start`, which ignores it.
-  output: "standalone",
+  // copies, which keeps it small. Harmless for `next start`, which ignores it.
+  //
+  // Skipped on Vercel, which builds its own output format and does not want a
+  // standalone server. Vercel sets VERCEL=1 during the build.
+  output: process.env.VERCEL ? undefined : "standalone",
 
   // Unrelated lockfiles higher up the filesystem would otherwise be picked as
   // the workspace root.

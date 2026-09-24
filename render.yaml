@@ -1,23 +1,37 @@
 # ---------------------------------------------------------------------------
-# Render blueprint for the Abhinav Marketing API and its database.
+# Render blueprint for the Abhinav Marketing API.
 #
-# The web front end is deployed separately on Vercel; see docs/DEPLOYMENT.md.
-# Apply this with Render's "New > Blueprint" and point it at this repository.
+# The web front end goes on Vercel; see docs/DEPLOY-RENDER-VERCEL.md.
+# Apply this with Render's "New > Blueprint", pointed at this repository.
 #
-# Secrets are marked `sync: false`, which means Render prompts for them once and
-# never stores them in this file. Do not put real keys here.
+# This file is configured for the FREE tier, to get a preview in front of the
+# client at no cost. Free has three consequences you must know about, none of
+# which are visible until they bite:
+#
+#   1. Outbound SMTP is blocked on ports 25, 465 and 587, so order emails do not
+#      send. They fail in a background task, so nothing appears on screen and
+#      the customer is simply never told. Fix by moving to a paid instance type,
+#      or by switching to an HTTP email API.
+#   2. The service sleeps after 15 minutes without traffic. The next visitor
+#      waits roughly 50 seconds. Fine for a demo, not for a shop.
+#   3. No shell and no pre-deploy command, which is why migrations run from the
+#      start command below.
+#
+# There is deliberately no `databases:` block. Render's free Postgres is deleted
+# 30 days after creation, which is a poor surprise mid-evaluation, so
+# DATABASE_URL points at Neon instead. See the deployment guide.
+#
+# To go to production, in this file:
+#   - change `plan: free` to `plan: starter`
+#   - replace `dockerCommand` with `preDeployCommand: alembic upgrade head`,
+#     so migrations stop running inside the start command and cannot race
+#     between replicas
+#   - add back the cron service at the bottom of this file
+#   - add a `databases:` block, or keep Neon and scale it up
+#
+# Secrets use `sync: false`: Render prompts for them once and never writes them
+# here. Do not put real keys in this file.
 # ---------------------------------------------------------------------------
-
-databases:
-  - name: abhinav-postgres
-    databaseName: abhinav_marketing
-    user: abhinav
-    plan: basic-256mb
-    region: singapore # closest Render region to Visakhapatnam
-    postgresMajorVersion: "16"
-    # Render's managed daily backups cover a platform failure. Take the
-    # off-platform dump described in docs/DEPLOYMENT.md as well.
-    storageAutoscalingEnabled: true
 
 services:
   - type: web
@@ -25,27 +39,46 @@ services:
     runtime: docker
     dockerfilePath: ./api/Dockerfile
     dockerContext: ./api
-    plan: starter
-    region: singapore
-    healthCheckPath: /ready
+    plan: free
+    region: singapore # closest Render region to Visakhapatnam
+    healthCheckPath: /health
     autoDeployTrigger: commit
 
-    # Migrations run once per deploy, before the new instance takes traffic.
-    # Keeping them out of the container CMD stops replicas racing each other.
-    preDeployCommand: alembic upgrade head
+    # Free has no pre-deploy hook, so migrations run here, before uvicorn
+    # replaces the shell. Safe only because free runs a single instance: with
+    # more than one, they would race, which is why the production note above
+    # moves this to preDeployCommand.
+    #
+    # `--only-if-empty` seeds the catalogue on the very first boot and does
+    # nothing on every boot after. The plain seed would re-apply the prices and
+    # descriptions from app/seed.py each restart, quietly reverting the shop
+    # owner's edits and un-hiding products they had deactivated.
+    #
+    # One worker: a free instance has 512 MB, and two would be fighting over it.
+    dockerCommand: >-
+      sh -c "alembic upgrade head &&
+      python -m app.seed --only-if-empty &&
+      exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+      --workers 1 --proxy-headers --forwarded-allow-ips='*'"
 
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: DEBUG
         value: "false"
-      - key: WEB_CONCURRENCY
-        value: "2"
 
+      # Neon connection string, in SQLAlchemy's psycopg form:
+      #   postgresql+psycopg://user:password@host/dbname?sslmode=require
+      # Neon hands out a `postgresql://` URL; the `+psycopg` is required here.
       - key: DATABASE_URL
-        fromDatabase:
-          name: abhinav-postgres
-          property: connectionString
+        sync: false
+
+      # Free instances are small. A large pool exhausts Neon's connection limit
+      # for no benefit, since there is only one worker to use it.
+      - key: DB_POOL_SIZE
+        value: "2"
+      - key: DB_MAX_OVERFLOW
+        value: "3"
 
       # Generated once by Render. Rotating it signs every customer out.
       - key: JWT_SECRET_KEY
@@ -55,8 +88,8 @@ services:
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "30"
 
-      # Must exactly match the Vercel domain, scheme included, or the browser
-      # blocks every API call.
+      # Must match the Vercel URL exactly: https, no trailing slash. This is the
+      # most common reason a deploy renders and then fails on its first action.
       - key: CORS_ORIGINS
         sync: false
       - key: API_BASE_URL
@@ -71,8 +104,17 @@ services:
       - key: STORE_PHONE
         sync: false
 
-      # Razorpay live credentials. The webhook secret is set in the Razorpay
-      # dashboard and must match exactly, or webhooks are rejected as forged.
+      # The admin account created on first boot. The seed refuses to run in
+      # production with a password under 12 characters or left at the default.
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_ADMIN_NAME
+        value: Abhinav Admin
+
+      # Razorpay. Leave blank while the store is cash-on-delivery: online
+      # payment is disabled in store settings, not by the absence of these.
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
@@ -90,8 +132,12 @@ services:
       - key: CLOUDINARY_API_SECRET
         sync: false
 
+      # Email. On the free tier these are accepted and then quietly useless,
+      # because Render blocks the SMTP ports. `console` at least writes the
+      # message to the service log, so you can confirm the app tried and see
+      # what it would have sent. Switch to `smtp` on a paid instance.
       - key: EMAIL_BACKEND
-        value: smtp
+        value: console
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
@@ -107,40 +153,45 @@ services:
       - key: EMAIL_FROM_NAME
         value: Abhinav Marketing
 
-  # Releases the stock held by online orders that were never paid for, so items
-  # do not stay invisible after a customer abandons Razorpay Checkout.
-  - type: cron
-    name: abhinav-expire-pending-payments
-    runtime: docker
-    dockerfilePath: ./api/Dockerfile
-    dockerContext: ./api
-    plan: starter
-    region: singapore
-    schedule: "*/10 * * * *"
-    dockerCommand: python -m app.jobs.expire_pending_payments
-    envVars:
-      - key: ENVIRONMENT
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: abhinav-postgres
-          property: connectionString
-      - key: JWT_SECRET_KEY
-        fromService:
-          name: abhinav-api
-          type: web
-          envVarKey: JWT_SECRET_KEY
-      - key: EMAIL_BACKEND
-        value: smtp
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_USE_TLS
-        value: "true"
-      - key: EMAIL_FROM
-        sync: false
+# ---------------------------------------------------------------------------
+# Production only. Render cron jobs have no free instance type, so this is
+# commented out rather than deleted: applying it with `plan: free` fails.
+#
+# It releases stock held by online orders that were never paid for, so items do
+# not stay invisible after a customer abandons Razorpay Checkout. Irrelevant
+# while the store is cash-on-delivery; required once online payment is enabled.
+#
+#  - type: cron
+#    name: abhinav-expire-pending-payments
+#    runtime: docker
+#    dockerfilePath: ./api/Dockerfile
+#    dockerContext: ./api
+#    plan: starter
+#    region: singapore
+#    schedule: "*/10 * * * *"
+#    dockerCommand: python -m app.jobs.expire_pending_payments
+#    envVars:
+#      - key: ENVIRONMENT
+#        value: production
+#      - key: DATABASE_URL
+#        sync: false
+#      - key: JWT_SECRET_KEY
+#        fromService:
+#          name: abhinav-api
+#          type: web
+#          envVarKey: JWT_SECRET_KEY
+#      - key: EMAIL_BACKEND
+#        value: smtp
+#      - key: SMTP_HOST
+#        sync: false
+#      - key: SMTP_PORT
+#        value: "587"
+#      - key: SMTP_USERNAME
+#        sync: false
+#      - key: SMTP_PASSWORD
+#        sync: false
+#      - key: SMTP_USE_TLS
+#        value: "true"
+#      - key: EMAIL_FROM
+#        sync: false
+# ---------------------------------------------------------------------------

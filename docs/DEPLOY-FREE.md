@@ -3,9 +3,14 @@
 A zero-cost way to get Abhinav Marketing on the public internet, so you can show
 it to people, test on a phone, and get Razorpay to review your policy pages.
 
-For the production setup, read [`DEPLOYMENT.md`](DEPLOYMENT.md) instead. This
-document is the free path and its compromises. Read "What free costs you" before
-you decide to trade money for it.
+This document is the free path and its compromises. Read "What free costs you"
+before you decide to trade money for it — and note that **order emails do not
+send on this stack at all**, which is covered in step 6.
+
+For a real shop, read [`DEPLOY-LIGHTSAIL.md`](DEPLOY-LIGHTSAIL.md): one $5/month
+box, working email, nothing that sleeps, and no commercial-use restriction.
+[`DEPLOYMENT.md`](DEPLOYMENT.md) covers the platform-agnostic production
+concerns.
 
 ## The stack
 
@@ -14,7 +19,7 @@ you decide to trade money for it.
 | Web (Next.js) | Vercel Hobby | Generous; no card required |
 | API (FastAPI) | Render free web service | 750 instance-hours/month |
 | Database | **Neon** | 0.5 GB, no expiry, no card required |
-| Email | Brevo | 300 emails/day |
+| Email | Brevo | 300 emails/day — **but see step 6: Render's free tier blocks SMTP, so no email actually sends** |
 | Product images | Cloudinary | ~25 GB storage and bandwidth |
 | Payments | Razorpay | No monthly fee, ~2% per transaction |
 
@@ -79,17 +84,25 @@ gives a connection error that reads like a wrong password.
 
 ## 3. API on Render
 
-1. At <https://render.com>, choose **New > Web Service** and connect the repo.
-   Do **not** use the Blueprint option: that would create the paid database and
-   cron service from `render.yaml`.
-2. Configure:
+The quickest route is **New > Blueprint**, pointed at the repo: `render.yaml` is
+configured for the free tier and Render will prompt for each secret. It creates
+no database, because the Neon string from step 2 goes in `DATABASE_URL`.
+
+To set it up by hand instead, choose **New > Web Service** and configure:
+
    - Runtime: **Docker**
    - Dockerfile path: `./api/Dockerfile`
    - Docker build context: `./api`
    - Region: **Singapore**
    - Instance type: **Free**
-   - Health check path: `/ready`
-3. Set the environment variables:
+   - Health check path: `/health`
+   - Docker command (see the note on migrations below):
+
+     ```
+     sh -c "alembic upgrade head && python -m app.seed --only-if-empty && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"
+     ```
+
+Then set the environment variables:
 
    | Variable | Value |
    | --- | --- |
@@ -105,21 +118,31 @@ gives a connection error that reads like a wrong password.
 
 4. Deploy. The first Docker build takes about five minutes.
 
-The free plan has no pre-deploy hook, so run migrations and the seed yourself
-once, from **Shell** on the service:
+### Migrations and the first seed
 
-```bash
-alembic upgrade head
-python -m app.seed
-```
+The free plan has neither a pre-deploy hook **nor a shell** — Render's Shell is a
+paid feature, so there is nowhere to type `alembic upgrade head`. Both therefore
+run from the Docker command shown above, before uvicorn replaces the shell.
 
-Both are idempotent. Do not pass `--demo` on anything public: it creates a fake
-customer with a known password.
+This is safe here only because a free service runs a single instance. With more
+than one, they would race to migrate, which is why the production setup moves
+this to `preDeployCommand` instead.
+
+`--only-if-empty` is doing real work: it seeds the catalogue on the very first
+boot and then does nothing, ever. The plain `python -m app.seed` re-applies every
+price, name and description from `app/seed.py`, so running it on each restart
+would silently revert whatever the shop owner edited in the admin console and
+re-activate products they had hidden. Free services restart often, so this would
+have been a slow and baffling bug.
+
+Never pass `--demo` on anything public: it creates a customer account with a
+password published in this repository.
 
 Check it came up:
 
 ```bash
-curl https://abhinav-api.onrender.com/ready
+curl https://abhinav-api.onrender.com/health   # process alive
+curl https://abhinav-api.onrender.com/ready    # database reachable too
 ```
 
 ## 4. Web on Vercel
@@ -130,7 +153,7 @@ curl https://abhinav-api.onrender.com/ready
 
    | Variable | Value |
    | --- | --- |
-   | `NEXT_PUBLIC_API_BASE_URL` | `https://abhinav-api.onrender.com` |
+   | `API_INTERNAL_URL` | `https://abhinav-api.onrender.com` |
    | `NEXT_PUBLIC_SITE_URL` | `https://<project>.vercel.app` |
    | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | your `rzp_test_…` key for now |
    | `NEXT_PUBLIC_STORE_PHONE` | your number |
@@ -138,6 +161,15 @@ curl https://abhinav-api.onrender.com/ready
    | `NEXT_PUBLIC_STORE_WHATSAPP` | digits only, e.g. `919000000000` |
 
 4. Deploy, then copy the resulting URL.
+
+> `API_INTERNAL_URL`, not `NEXT_PUBLIC_API_BASE_URL`. The browser never calls the
+> API directly — it calls `/api/proxy/*` on the Vercel origin, which attaches the
+> access token from an httpOnly cookie so JavaScript can never read it. Only
+> server-side code needs the API's address, so it is read at run time. Moving the
+> API is then an environment variable change and a restart, not a rebuild.
+>
+> The `NEXT_PUBLIC_*` values are the opposite: Next.js inlines them into the
+> browser bundle during the build. Changing one needs a redeploy, not just a save.
 
 ## 5. Close the loop
 
@@ -155,6 +187,36 @@ this is why.
 
 Order confirmations matter more than they sound: a customer who gets no email
 assumes the order failed and calls you.
+
+> ### Email cannot work on Render's free tier
+>
+> Render blocks outbound traffic to SMTP ports 25, 465 and 587 on free web
+> services ([changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)).
+> No SMTP provider will help, Brevo included — the connection never leaves the
+> instance.
+>
+> It fails in the worst possible way. Email is dispatched from a FastAPI
+> background task, after the response has gone out, so the customer sees a
+> successful order and is then never told anything. Nothing appears in the UI.
+>
+> While you are on free, set `EMAIL_BACKEND=console`. The rendered message is
+> written to the Render log, so you can confirm the app tried and read exactly
+> what it would have sent.
+>
+> Three ways out, in increasing order of effort:
+>
+> 1. **Render Starter, $7/month.** Paid instances are not blocked. The SMTP
+>    settings below then work as written.
+> 2. **Move to [one VPS](DEPLOY-LIGHTSAIL.md), $5/month.** Cheaper than Starter,
+>    outbound SMTP allowed, and no Vercel commercial-use question either.
+> 3. **Send over HTTPS instead of SMTP.** Brevo, Resend and SES all have HTTP
+>    APIs on port 443, which nothing blocks. This needs a new backend alongside
+>    `SmtpBackend` in `app/services/email_service.py`; the seam is already there,
+>    since `EMAIL_BACKEND` selects between implementations.
+>
+> Content was rephrased for compliance with licensing restrictions.
+
+Once you are on a paid instance, or a VPS:
 
 1. Sign up at <https://www.brevo.com> (300 emails/day free) and create an SMTP key.
 2. On Render:
@@ -180,9 +242,14 @@ purpose, so a customer cannot lose their basket while paying. Every abandoned
 online checkout therefore holds stock until something releases it. Without this
 job, items silently go out of stock and stay there.
 
-`render.yaml` uses a Render cron service, which is not free. On the free stack,
+Render cron services have no free instance type, which is why the cron block in
+`render.yaml` is commented out rather than deleted — applying it alongside
+`plan: free` fails. On the free stack,
 `.github/workflows/expire-pending-payments.yml` does the same work on GitHub's
 scheduler at no cost.
+
+While the store is cash-on-delivery this job has nothing to do: stock is only
+held pending payment by online orders. Set it up before enabling Razorpay.
 
 Add one repository secret: **Settings > Secrets and variables > Actions > New
 repository secret**, named `DATABASE_URL`, holding the same Neon string.

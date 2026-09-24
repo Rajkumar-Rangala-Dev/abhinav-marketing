@@ -129,9 +129,16 @@ Everything the browser needs is prefixed `NEXT_PUBLIC_` and is therefore public.
 No secret belongs in the web app: the Razorpay key secret, the database URL and
 the JWT signing key all stay on the API.
 
+`API_INTERNAL_URL` is the exception to the prefix rule, and deliberately so. The
+browser never calls the API directly — it calls `/api/proxy/*` on the web origin,
+which attaches the access token from an httpOnly cookie — so only server-side
+code needs the API's address. Keeping it unprefixed means it is read at run time
+rather than inlined at build time, so the API can move without rebuilding the web
+app. Every `NEXT_PUBLIC_` value below, by contrast, needs a redeploy to change.
+
 | Variable | Example |
 | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | `https://api.abhinavmarketing.in` |
+| `API_INTERNAL_URL` | `https://api.abhinavmarketing.in` |
 | `NEXT_PUBLIC_SITE_URL` | `https://abhinavmarketing.in` |
 | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | `rzp_live_…` |
 | `NEXT_PUBLIC_STORE_PHONE` | `+91 90000 00000` |

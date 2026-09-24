@@ -209,7 +209,6 @@ gcloud artifacts repositories create abhinav --repository-format=docker --locati
 IMG=asia-south1-docker.pkg.dev/<PROJECT_ID>/abhinav/web:v1
 
 docker build ./web -t $IMG \
-  --build-arg NEXT_PUBLIC_API_BASE_URL=$API_URL \
   --build-arg NEXT_PUBLIC_SITE_URL=https://shop.yourdomain.in \
   --build-arg "NEXT_PUBLIC_STORE_PHONE=+91 98765 43210" \
   --build-arg NEXT_PUBLIC_STORE_EMAIL=orders@yourdomain.in \
@@ -220,8 +219,14 @@ docker push $IMG
 gcloud run deploy abhinav-web \
   --image $IMG --region asia-south1 \
   --allow-unauthenticated --port 8080 \
+  --set-env-vars "API_INTERNAL_URL=$API_URL" \
   --memory 512Mi --cpu 1 --min-instances 0 --max-instances 3
 ```
+
+The API's address is a **runtime** variable, not a build argument. Only
+server-side code needs it — the browser calls `/api/proxy/*` on this origin
+instead — so it is read per request. That means pointing the web app at a
+different API is `--update-env-vars` and a new revision, with no rebuild.
 
 Leave `NEXT_PUBLIC_RAZORPAY_KEY_ID` unset while the shop is cash-on-delivery
 only. With no key and the setting off, the option stays hidden either way.
@@ -347,6 +352,6 @@ gcloud run services update abhinav-api --region asia-south1 \
 | Site loads, every API call fails | `CORS_ORIGINS` does not exactly match the web URL |
 | Container fails to start | Not listening on `$PORT`, or `HOSTNAME` is not `0.0.0.0` |
 | `/ready` fails, `/health` passes | Database unreachable: check the scheme is `postgresql+psycopg://` and `sslmode=require` is present |
-| Browser calls `localhost:8000` | `NEXT_PUBLIC_API_BASE_URL` was set as a runtime env var instead of a build arg |
+| Pages render but hold no data | `API_INTERNAL_URL` is unset, so the server fell back to `localhost:8000`. The service log carries a one-line warning saying exactly this |
 | Password reset links point at localhost | `WEB_BASE_URL` still at its development default |
 | First request of the day is slow | Scale to zero. Set `--min-instances 1` to remove it, but that bills continuously |

@@ -135,7 +135,7 @@ error or a development fallback instead of crashing.
 | `GOOGLE_MAPS_API_KEY` | api | Geocoding addresses for the 20 km radius check |
 | `CLOUDINARY_*` | api | Product image uploads |
 | `SMTP_*` / `EMAIL_FROM` | api | Order emails |
-| `NEXT_PUBLIC_API_BASE_URL` | web | Where the browser reaches the API |
+| `API_INTERNAL_URL` | web | Where the Next.js **server** reaches the API. Read at run time, so the API can move without a rebuild. The browser never calls the API directly; it goes via `/api/proxy/*` |
 | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | web | Opening Razorpay Checkout |
 
 Business rules that the shop owner changes day to day are **not** environment variables. Minimum
