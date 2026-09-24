@@ -1,0 +1,27 @@
+# Normalise line endings so a Windows and a Linux checkout do not show every
+# file as modified. Text files are stored with LF in the repository and checked
+# out with the platform's convention.
+* text=auto
+
+# Always LF: these run inside Linux containers or as shell scripts, and CRLF
+# breaks them.
+*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Binary: never touch.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+
+# Keep generated files out of diffs and language statistics.
+web/src/lib/api/schema.d.ts linguist-generated=true
+web/package-lock.json linguist-generated=true
