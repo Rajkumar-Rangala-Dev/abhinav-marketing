@@ -3,6 +3,10 @@
  *
  * Only NEXT_PUBLIC_* values belong here: everything in this file is inlined
  * into the browser bundle. Secrets stay on the API.
+ *
+ * The API's own address is deliberately absent — see `lib/api/origin.ts`. The
+ * browser never calls the API directly, so baking its address in here would
+ * have meant a rebuild to move the API to a new host.
  */
 
 function required(name: string, value: string | undefined, fallback: string): string {
@@ -15,12 +19,6 @@ function required(name: string, value: string | undefined, fallback: string): st
 }
 
 export const env = {
-  apiBaseUrl: required(
-    "NEXT_PUBLIC_API_BASE_URL",
-    process.env.NEXT_PUBLIC_API_BASE_URL,
-    "http://localhost:8000",
-  ).replace(/\/$/, ""),
-
   siteUrl: required(
     "NEXT_PUBLIC_SITE_URL",
     process.env.NEXT_PUBLIC_SITE_URL,
@@ -33,8 +31,6 @@ export const env = {
   storeEmail: process.env.NEXT_PUBLIC_STORE_EMAIL ?? "orders@abhinavmarketing.in",
   storeWhatsapp: process.env.NEXT_PUBLIC_STORE_WHATSAPP ?? "",
 } as const;
-
-export const API_V1 = `${env.apiBaseUrl}/api/v1`;
 
 export const STORE = {
   name: "Abhinav Marketing",

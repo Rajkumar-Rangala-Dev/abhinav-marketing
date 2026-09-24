@@ -1,14 +1,22 @@
 # ---------------------------------------------------------------------------
-# Abhinav Marketing web - production image for Cloud Run
+# Abhinav Marketing web - production image
 #
 # Three stages so neither the npm cache nor the full node_modules tree reaches
-# the runtime image. The result runs `next start`'s standalone server as a
-# non-root user and listens on the port Cloud Run injects.
+# the runtime image. The result runs the `output: "standalone"` server as a
+# non-root user on the port given by PORT.
 #
-# NEXT_PUBLIC_* values are build arguments, not runtime environment variables.
-# Next.js inlines them into the browser bundle during `next build`, so setting
-# them on the Cloud Run service would have no effect at all — a mistake that is
-# invisible until the browser tries to call an API at the wrong address.
+# Two kinds of configuration, and the difference matters:
+#
+#   Build time (ARG)  NEXT_PUBLIC_* values. Next.js inlines these into the
+#                     browser bundle during `next build`, so setting them at
+#                     `docker run` time has no effect whatsoever — a mistake
+#                     that stays invisible until the browser misbehaves.
+#
+#   Run time  (ENV)   API_INTERNAL_URL. Where this container reaches the API.
+#                     Only server-side code needs it, because the browser calls
+#                     /api/proxy/* on this origin rather than the API directly.
+#                     Keeping it out of the build is what makes one image
+#                     deployable to any host without rebuilding.
 # ---------------------------------------------------------------------------
 
 # --- Stage 1: dependencies -------------------------------------------------
@@ -31,16 +39,15 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Everything the browser bundle needs, baked in here.
-ARG NEXT_PUBLIC_API_BASE_URL
+# Everything the browser bundle needs, baked in here. The API's address is
+# deliberately NOT among them: it is read at runtime instead.
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_RAZORPAY_KEY_ID=""
 ARG NEXT_PUBLIC_STORE_PHONE
 ARG NEXT_PUBLIC_STORE_EMAIL
 ARG NEXT_PUBLIC_STORE_WHATSAPP=""
 
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
-    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_RAZORPAY_KEY_ID=$NEXT_PUBLIC_RAZORPAY_KEY_ID \
     NEXT_PUBLIC_STORE_PHONE=$NEXT_PUBLIC_STORE_PHONE \
     NEXT_PUBLIC_STORE_EMAIL=$NEXT_PUBLIC_STORE_EMAIL \
@@ -64,9 +71,13 @@ WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     # The standalone server binds to HOSTNAME; without 0.0.0.0 it listens only
-    # on loopback and Cloud Run's health check never succeeds.
+    # on loopback and nothing outside the container can reach it.
     HOSTNAME=0.0.0.0 \
-    PORT=8080
+    PORT=8080 \
+    # Overridden at run time. The default only suits a sidecar-style setup where
+    # the API answers on the same host; docker-compose.prod.yml sets the service
+    # name instead.
+    API_INTERNAL_URL=http://localhost:8000
 
 # `output: "standalone"` emits server.js plus only the modules actually reached
 # at runtime. The static assets and public files are not included in it, so they
@@ -79,5 +90,4 @@ USER nextjs
 
 EXPOSE 8080
 
-# Cloud Run sets PORT; the fallback keeps `docker run` working locally.
 CMD ["node", "server.js"]

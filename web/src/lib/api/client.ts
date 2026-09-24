@@ -6,8 +6,7 @@
  * components and the browser.
  */
 
-import { API_V1 } from "@/lib/env";
-
+import { apiV1 } from "./origin";
 import type { ApiErrorBody } from "./types";
 
 export class ApiError extends Error {
@@ -63,7 +62,7 @@ export interface RequestOptions extends Omit<RequestInit, "body" | "method"> {
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
-  const url = new URL(`${API_V1}${path.startsWith("/") ? path : `/${path}`}`);
+  const url = new URL(`${apiV1()}${path.startsWith("/") ? path : `/${path}`}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value !== null && value !== undefined && value !== "") {

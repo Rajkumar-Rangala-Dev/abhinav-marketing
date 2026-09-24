@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { apiV1 } from "@/lib/api/origin";
 import {
   ACCESS_COOKIE,
   ACCESS_COOKIE_OPTIONS,
@@ -8,7 +9,6 @@ import {
   REFRESH_COOKIE_OPTIONS,
   SESSION_COOKIES,
 } from "@/lib/auth/cookies";
-import { API_V1 } from "@/lib/env";
 
 /**
  * Thin proxy from the browser to the API.
@@ -58,7 +58,7 @@ async function handle(request: NextRequest, path: string[]): Promise<NextRespons
 function buildTarget(path: string[], params: URLSearchParams): string {
   const suffix = path.map(encodeURIComponent).join("/");
   const query = params.toString();
-  return `${API_V1}/${suffix}${query ? `?${query}` : ""}`;
+  return `${apiV1()}/${suffix}${query ? `?${query}` : ""}`;
 }
 
 async function readBody(request: NextRequest): Promise<string | undefined> {
@@ -105,7 +105,7 @@ async function refreshTokens(
   refreshToken: string,
 ): Promise<{ access_token: string; refresh_token: string } | null> {
   try {
-    const response = await fetch(`${API_V1}/auth/refresh`, {
+    const response = await fetch(`${apiV1()}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),

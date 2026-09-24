@@ -12,8 +12,7 @@
 
 import { cookies } from "next/headers";
 
-import { API_V1 } from "@/lib/env";
-
+import { apiV1 } from "../api/origin";
 import type { TokenPair, User } from "../api/types";
 
 import {
@@ -89,7 +88,7 @@ export async function getCurrentUser(): Promise<User | null> {
   if (!token) return null;
 
   try {
-    const response = await fetch(`${API_V1}/auth/me`, {
+    const response = await fetch(`${apiV1()}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
@@ -110,7 +109,7 @@ export async function refreshTokens(
   refreshToken: string,
 ): Promise<{ access_token: string; refresh_token: string } | null> {
   try {
-    const response = await fetch(`${API_V1}/auth/refresh`, {
+    const response = await fetch(`${apiV1()}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),

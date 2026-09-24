@@ -9,6 +9,8 @@ import {
   SESSION_COOKIES,
 } from "@/lib/auth/cookies";
 
+import { apiV1 } from "@/lib/api/origin";
+
 /**
  * Silent token refresh, plus a first-pass guard on protected areas.
  *
@@ -20,17 +22,14 @@ import {
  * The role check here only avoids rendering a page the user cannot use; every
  * real authorisation decision is made by the API.
  *
- * This file runs on the Edge runtime, so it imports only `next/server` and the
- * dependency-free cookie constants. Pulling in anything that touches
- * `next/headers` breaks the bundle at runtime.
+ * This file runs on the Edge runtime, so it imports only `next/server`, the
+ * dependency-free cookie constants, and the equally dependency-free API origin
+ * helper. Pulling in anything that touches `next/headers` breaks the bundle at
+ * runtime.
  */
 
 const PROTECTED_PREFIXES = ["/checkout", "/orders", "/account", "/admin"];
 const ADMIN_PREFIX = "/admin";
-const API_V1 = `${(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(
-  /\/$/,
-  "",
-)}/api/v1`;
 
 function needsSession(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -86,7 +85,7 @@ async function refresh(
   refreshToken: string,
 ): Promise<{ access_token: string; refresh_token: string } | null> {
   try {
-    const response = await fetch(`${API_V1}/auth/refresh`, {
+    const response = await fetch(`${apiV1()}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),
