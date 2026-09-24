@@ -44,6 +44,13 @@ COPY --chown=appuser:appuser alembic.ini ./
 COPY --chown=appuser:appuser alembic ./alembic
 COPY --chown=appuser:appuser app ./app
 
+# chmod while still root. The mode is already 755 in git, but a build context
+# from a filesystem that does not carry the bit (a Windows checkout, a zip)
+# would otherwise produce an image that fails with "permission denied" only at
+# run time.
+COPY --chown=appuser:appuser start.sh ./
+RUN chmod +x /app/start.sh
+
 USER appuser
 
 EXPOSE 8000
@@ -53,10 +60,13 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl --fail --silent http://127.0.0.1:8000/health || exit 1
 
-# Migrations are deliberately NOT run here: on a platform that scales to more
-# than one instance, every replica would race to migrate. Run
-# `alembic upgrade head` as a release/pre-deploy step instead. See
-# docs/DEPLOYMENT.md.
+# Migrations do NOT run by default: on a platform that scales past one instance,
+# every replica would race to migrate the same database. Run `alembic upgrade
+# head` as a release or pre-deploy step instead — see docs/DEPLOYMENT.md.
+#
+# Where no such step exists and only one instance runs, set
+# RUN_MIGRATIONS_ON_START=true and SEED_ON_START=true instead of overriding this
+# command. start.sh documents both.
 #
 # $PORT is honoured because Render, Railway and Fly all inject it.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["/app/start.sh"]

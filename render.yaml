@@ -55,23 +55,31 @@ services:
     # owner's edits and un-hiding products they had deactivated.
     #
     # One worker: a free instance has 512 MB, and two would be fighting over it.
-    # Migrations are fatal on purpose: the wrong schema means a broken app, and
-    # serving anyway would corrupt data. A failed seed is not fatal — it is
-    # logged and startup continues. With no shell on the free tier, an API that
-    # is up with an empty catalogue can at least be inspected over HTTP, whereas
-    # a service that refuses to boot can only be guessed at.
-    dockerCommand: >-
-      sh -c "alembic upgrade head &&
-      { python -m app.seed --only-if-empty ||
-      echo '[start] seed did not run; see the message above. Continuing.'; } &&
-      exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
-      --workers 1 --proxy-headers --forwarded-allow-ips='*'"
+    # No dockerCommand on purpose. The image's own entrypoint, api/start.sh,
+    # handles startup, driven by the two flags below.
+    #
+    # A multi-command string here does not survive the journey: it has to pass
+    # through YAML, then Render's parsing, then /bin/sh. Render forwards the
+    # surrounding quotes verbatim, so `sh -c "a && b"` reaches the shell as a
+    # single word and dies with `not found` and exit status 127.
 
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: DEBUG
         value: "false"
+
+      # Free has no pre-deploy hook and no shell, so startup does both. Safe only
+      # because free runs a single instance; with more, replicas would race to
+      # migrate. Unset these and use preDeployCommand on a paid plan.
+      - key: RUN_MIGRATIONS_ON_START
+        value: "true"
+      - key: SEED_ON_START
+        value: "true"
+
+      # One worker: a free instance has 512 MB and two would fight over it.
+      - key: WEB_CONCURRENCY
+        value: "1"
 
       # Neon connection string, in SQLAlchemy's psycopg form:
       #   postgresql+psycopg://user:password@host/dbname?sslmode=require
