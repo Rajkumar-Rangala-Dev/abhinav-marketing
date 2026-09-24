@@ -356,7 +356,38 @@ def seed_settings(db: Session) -> StoreSettings:
     return store
 
 
+#: The password baked into the defaults for local development. It is published in
+#: the docs and in this file, so it must never reach a live shop.
+INSECURE_DEFAULT_PASSWORD = "Admin@12345"
+
+
+def _check_admin_password() -> None:
+    """Stop a production seed from creating an admin anyone could sign in as.
+
+    Without this, running `python -m app.seed` on a fresh production database
+    quietly creates a full-access account with a password published in the
+    repository.
+    """
+    if app_settings.environment != "production":
+        return
+
+    password = app_settings.seed_admin_password
+    if password == INSECURE_DEFAULT_PASSWORD:
+        raise SystemExit(
+            "Refusing to seed: SEED_ADMIN_PASSWORD is still the development default.\n"
+            "Set a strong SEED_ADMIN_PASSWORD before seeding a production database.\n"
+            '  python -c "import secrets; print(secrets.token_urlsafe(18))"'
+        )
+    if len(password) < 12:
+        raise SystemExit(
+            "Refusing to seed: SEED_ADMIN_PASSWORD is shorter than 12 characters.\n"
+            "This account can see every order and change every price. Use a long one."
+        )
+
+
 def seed_admin(db: Session) -> User:
+    _check_admin_password()
+
     email = app_settings.seed_admin_email.lower()
     admin = db.scalar(select(User).where(User.email == email))
     if admin is None:
@@ -496,7 +527,16 @@ def run(*, include_demo: bool = False) -> None:
         db.commit()
 
     print("\nDone.")
-    print(f"  Admin login: {app_settings.seed_admin_email} / {app_settings.seed_admin_password}")
+    # Never echo the password outside development: seed output ends up in deploy
+    # logs, which are far more widely readable than the environment itself.
+    if app_settings.environment == "production":
+        print(f"  Admin login: {app_settings.seed_admin_email} (password as configured)")
+        print("  Sign in and change it now if this is a fresh install.")
+    else:
+        print(
+            f"  Admin login: {app_settings.seed_admin_email} "
+            f"/ {app_settings.seed_admin_password}"
+        )
     if include_demo:
         print("  Customer login: customer@example.com / Customer@123")
     print("  Product images are branded placeholders; replace them from the admin console.")
