@@ -45,13 +45,23 @@ compose() {
 [[ -f "${DUMP}" ]] || die "no such file: ${DUMP}"
 [[ -f "${ENV_FILE}" ]] || die "no .env at ${ENV_FILE}"
 
-# shellcheck disable=SC1090
-set -a
-. "${ENV_FILE}"
-set +a
+# Read one value out of .env. Not `source`: that file is docker compose's
+# format, not shell — `STORE_NAME=Abhinav Marketing` is valid there and would
+# make bash try to run `Marketing`. Sourcing also executes any $( ) or backtick
+# that happens to be inside a password.
+env_value() {
+  local key="$1"
+  sed -n "s/^[[:space:]]*${key}=//p" "${ENV_FILE}" \
+    | tail -n 1 \
+    | tr -d '\r' \
+    | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
 
-: "${POSTGRES_USER:?POSTGRES_USER missing from .env}"
-: "${POSTGRES_DB:?POSTGRES_DB missing from .env}"
+POSTGRES_USER="$(env_value POSTGRES_USER)"
+POSTGRES_DB="$(env_value POSTGRES_DB)"
+
+[[ -n "${POSTGRES_USER}" ]] || die "POSTGRES_USER missing from ${ENV_FILE}"
+[[ -n "${POSTGRES_DB}" ]] || die "POSTGRES_DB missing from ${ENV_FILE}"
 
 log "checking the archive is intact"
 compose exec -T db \
@@ -59,12 +69,19 @@ compose exec -T db \
   < "${DUMP}" \
   || die "archive is unreadable; do not trust this file"
 
+# Every `exec -T` from here on gets </dev/null.
+#
+# `docker compose exec -T` attaches this script's stdin to the container. An exec
+# that does not consume a file will therefore eat whatever is queued on stdin —
+# including the confirmation typed below, which made the restore cancel itself
+# without explanation when input arrived on a pipe.
 readonly TABLES="$(compose exec -T db \
-  sh -c 'pg_restore --list /tmp/restore.dump | grep -c "TABLE DATA" || true' | tr -d '\r')"
+  sh -c 'pg_restore --list /tmp/restore.dump | grep -c "TABLE DATA" || true' \
+  < /dev/null | tr -d '\r')"
 log "archive is valid; contains ${TABLES} table(s) of data"
 
 if [[ "${DRY_RUN}" == "true" ]]; then
-  compose exec -T db rm -f /tmp/restore.dump
+  compose exec -T db rm -f /tmp/restore.dump < /dev/null
   log "dry run: nothing was changed"
   exit 0
 fi
@@ -95,7 +112,7 @@ if compose exec -T db pg_restore \
   --username "${POSTGRES_USER}" \
   --dbname "${POSTGRES_DB}" \
   --clean --if-exists --no-owner --no-privileges \
-  /tmp/restore.dump; then
+  /tmp/restore.dump < /dev/null; then
   log "restore finished"
 else
   # pg_restore exits non-zero for harmless noise too, such as dropping an object
@@ -104,15 +121,17 @@ else
   log "not exist). Check the output above, then verify the data below."
 fi
 
-compose exec -T db rm -f /tmp/restore.dump
+compose exec -T db rm -f /tmp/restore.dump < /dev/null
 
 # Schema may predate the current code. Migrations are idempotent, so this is
 # safe whether the dump was current or a month old.
 log "applying any migrations the dump predates"
 compose run --rm migrate
 
+# `up -d` rather than `start`: start fails outright if a container does not
+# exist yet, which is exactly the situation when restoring onto a fresh box.
 log "starting api and web"
-compose start api web
+compose up -d api web
 
 cat <<'NEXT'
 

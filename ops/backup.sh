@@ -41,13 +41,29 @@ die() {
 
 [[ -f "${ENV_FILE}" ]] || die "no .env at ${ENV_FILE}"
 
-# shellcheck disable=SC1090
-set -a
-. "${ENV_FILE}"
-set +a
+# Read one value out of .env.
+#
+# Deliberately not `source .env`. That file is docker compose's format, not
+# shell: `STORE_NAME=Abhinav Marketing` is perfectly valid there and sourcing it
+# makes bash try to run `Marketing` as a command. Worse, sourcing executes
+# whatever it finds, so a password containing $( ) or a backtick would run as
+# code.
+#
+# Last assignment wins, which is how compose reads it too. Surrounding quotes
+# and a trailing CR from a Windows edit are both stripped.
+env_value() {
+  local key="$1"
+  sed -n "s/^[[:space:]]*${key}=//p" "${ENV_FILE}" \
+    | tail -n 1 \
+    | tr -d '\r' \
+    | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
 
-: "${POSTGRES_USER:?POSTGRES_USER missing from .env}"
-: "${POSTGRES_DB:?POSTGRES_DB missing from .env}"
+POSTGRES_USER="$(env_value POSTGRES_USER)"
+POSTGRES_DB="$(env_value POSTGRES_DB)"
+
+[[ -n "${POSTGRES_USER}" ]] || die "POSTGRES_USER missing from ${ENV_FILE}"
+[[ -n "${POSTGRES_DB}" ]] || die "POSTGRES_DB missing from ${ENV_FILE}"
 
 mkdir -p "${BACKUP_DIR}"
 
