@@ -181,22 +181,30 @@ Start with [`docs/HANDOVER.md`](docs/HANDOVER.md) if you are taking this over: i
 covers running the shop day to day, the developer setup, and what still needs doing
 before the first real customer.
 
-Two paths:
+Three paths, in order of preference:
 
-- [`docs/DEPLOY-FREE.md`](docs/DEPLOY-FREE.md) — get it on the public internet at zero cost
-  (Vercel Hobby + Render free + Neon Postgres). Good for showing people, testing on a phone
-  and getting Razorpay to review your policy pages. Read its "What free costs you" section:
-  the API sleeps after 15 minutes idle and takes about a minute to wake.
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — the production runbook, for when real
-  customers are placing real orders.
+- [`docs/DEPLOY-CLOUDRUN.md`](docs/DEPLOY-CLOUDRUN.md) — **recommended for a live shop.**
+  Both services as containers on Google Cloud Run (Mumbai) with Neon Postgres. Free at a
+  local shop's traffic, no commercial-use restriction, and no one-minute cold start. Needs a
+  card on file, and a calendar reminder to upgrade the billing account before day 90.
+- [`docs/DEPLOY-FREE.md`](docs/DEPLOY-FREE.md) — no card anywhere (Render free + Vercel
+  Hobby + Neon). Fine for showing people, but the API sleeps after 15 minutes idle and takes
+  about a minute to wake, and Vercel's Hobby plan is non-commercial only.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — the general production runbook: backups,
+  security checklist, Razorpay live setup, troubleshooting. Read alongside either of the above.
 
 The production runbook covers managed PostgreSQL, Razorpay live keys and the webhook URL,
 Cloudinary and email providers, backups and restore drills, a security checklist and the
 day-to-day admin guide.
 
-`render.yaml` in the repository root is a Render blueprint that creates the database, the API
-service and the stock-release cron job together. `api/Dockerfile` builds the API as a
-non-root production image and runs anywhere Docker does.
+`api/Dockerfile` and `web/Dockerfile` both build non-root production images and run anywhere
+Docker does; each has been built and smoke-tested. `render.yaml` is a Render blueprint that
+creates the database, the API service and the stock-release cron job together.
+
+One thing to know before building the web image: `NEXT_PUBLIC_*` values are inlined by
+`next build`, so they are **build arguments**, not runtime environment variables. Setting them
+on the running container has no effect, and the failure is invisible until the browser calls
+the wrong API address.
 
 ### Scheduled jobs
 

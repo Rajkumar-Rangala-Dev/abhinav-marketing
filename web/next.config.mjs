@@ -7,6 +7,12 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  // Emits .next/standalone with a self-contained server.js and only the
+  // node_modules actually reached at runtime. That is what the container image
+  // copies, which keeps it small enough to stay inside Artifact Registry's free
+  // storage tier. Harmless for `next start`, which ignores it.
+  output: "standalone",
+
   // Unrelated lockfiles higher up the filesystem would otherwise be picked as
   // the workspace root.
   outputFileTracingRoot: projectRoot,
