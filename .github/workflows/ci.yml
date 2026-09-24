@@ -71,7 +71,11 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Must match the version we develop on and ship in web/Dockerfile.
+          # On Node 20 the jsdom test environment dies with
+          # "webidl.util.markAsUncloneable is not a function", because the
+          # bundled undici calls an API that Node 20 does not have.
+          node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
 
