@@ -1,0 +1,69 @@
+# ---------------------------------------------------------------------------
+# Abhinav Marketing - edge configuration.
+#
+# Caddy obtains and renews TLS certificates by itself, which is the main reason
+# it is here rather than nginx: there is no certbot timer to forget about and no
+# renewal that expires quietly eighteen months after handover.
+#
+# SITE_ADDRESS comes from .env:
+#   abhinavmarketing.in, www.abhinavmarketing.in   -> real certificates
+#   :80                                            -> plain HTTP, for a box
+#                                                     with no domain yet
+#   localhost                                      -> local smoke testing,
+#                                                     Caddy's internal CA
+# ---------------------------------------------------------------------------
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# --- Route ordering matters here -------------------------------------
+	# The web app serves its own /api/proxy/* routes: that is how the browser
+	# talks to the API without ever holding an access token. Those paths must
+	# reach the web container, NOT the API, which has no such routes and would
+	# answer 404 for every cart and checkout request.
+	#
+	# Caddy sorts `handle` blocks by path specificity, so /api/proxy/* wins
+	# over /api/* regardless of the order written. It is written in this order
+	# anyway, because relying on that would be a trap for the next reader.
+	handle /api/proxy/* {
+		reverse_proxy web:8080
+	}
+
+	# The public API. Razorpay webhooks land here when online payments are
+	# switched on: https://<domain>/api/v1/webhooks/razorpay
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Liveness, for an external uptime monitor. Does not touch the database.
+	handle /health {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the storefront and admin UI.
+	handle {
+		reverse_proxy web:8080
+	}
+
+	# /docs, /openapi.json and /ready are deliberately NOT exposed. They are
+	# reachable over an SSH tunnel when needed:
+	#   ssh -L 8000:localhost:8000 user@host
+	#   docker compose -f docker-compose.prod.yml exec api true
+	# See docs/DEPLOY-LIGHTSAIL.md.
+
+	header {
+		# Ask browsers to stick to HTTPS. Only meaningful once a real
+		# certificate is in place; harmless before that.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		# Caddy advertises itself by default; no reason to.
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

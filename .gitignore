@@ -27,7 +27,11 @@ blob-report/
 # Environment / secrets
 .env
 .env.*
+# Templates carry no secrets and must stay in the repo. `.env.*` above would
+# otherwise swallow them, which is easy to miss: the file simply never appears
+# in `git status`.
 !.env.example
+!.env.prod.example
 *.pem
 *.key
 

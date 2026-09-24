@@ -1,0 +1,163 @@
+# ---------------------------------------------------------------------------
+# Abhinav Marketing - production stack for a single VPS (AWS Lightsail, EC2,
+# Hetzner, DigitalOcean; anything that gives you a Linux box and a public IP).
+#
+#   caddy   the only container with published ports. Terminates TLS, gets and
+#           renews certificates automatically, proxies everything inward.
+#   web     Next.js. Reached by name, so the API's address is configuration,
+#           not something baked into the build.
+#   api     FastAPI. Not published: nothing outside talks to it directly.
+#   migrate One-shot. Runs `alembic upgrade head` and exits, before the API
+#           starts. Deliberately separate from the API container so that adding
+#           a second API replica cannot have two of them racing to migrate.
+#   db      Postgres, on a named volume, with no published port at all.
+#
+# Usage:
+#   cp .env.prod.example .env      # then edit it
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Nothing here is specific to one host. Moving providers means moving this file
+# and the .env beside it.
+# ---------------------------------------------------------------------------
+
+name: abhinav-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      # Postgres only initialises these on an empty volume. Setting them here
+      # documents the collation the database was created with.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    # No `ports:` on purpose. The database is reachable only from this compose
+    # network. Publishing 5432 on a public IP is how Postgres instances get
+    # found and wiped.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  migrate:
+    build:
+      context: ./api
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      ENVIRONMENT: production
+      # Settings validation runs on import, so the migration container needs a
+      # syntactically valid secret even though it never signs a token.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
+      # The API's public base. Its routes already live under /api/v1, and Caddy
+      # forwards that prefix through untouched, so this is the bare origin.
+      API_BASE_URL: https://${SITE_DOMAIN}
+      WEB_BASE_URL: https://${SITE_DOMAIN}
+      # Must match the web origin exactly: scheme included, no trailing slash.
+      # A mismatch here is the most common cause of a deploy that looks fine
+      # until the browser makes its first request.
+      CORS_ORIGINS: https://${SITE_DOMAIN}
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+
+      STORE_NAME: ${STORE_NAME:-Abhinav Marketing}
+      STORE_EMAIL: ${STORE_EMAIL:?set STORE_EMAIL in .env}
+      STORE_PHONE: ${STORE_PHONE:?set STORE_PHONE in .env}
+
+      # Razorpay. Safe to leave blank while the store is cash-on-delivery: the
+      # online payment path is disabled in store settings, not by these keys.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Abhinav Marketing}
+
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-}
+
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Inlined into the browser bundle at build time. Changing any of these
+        # needs `--build` on the next deploy, not just a restart.
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+        NEXT_PUBLIC_RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+        NEXT_PUBLIC_STORE_PHONE: ${STORE_PHONE}
+        NEXT_PUBLIC_STORE_EMAIL: ${STORE_EMAIL}
+        NEXT_PUBLIC_STORE_WHATSAPP: ${STORE_WHATSAPP:-}
+    restart: unless-stopped
+    environment:
+      # Read at run time, so the API can move without rebuilding the web image.
+      # Container-to-container over the compose network: no TLS, no public hop.
+      API_INTERNAL_URL: http://api:8000
+      PORT: 8080
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account key. Losing this volume means
+      # re-issuing certificates, and Let's Encrypt rate-limits that.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:
