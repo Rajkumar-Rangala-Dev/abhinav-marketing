@@ -99,8 +99,13 @@ To set it up by hand instead, choose **New > Web Service** and configure:
    - Docker command (see the note on migrations below):
 
      ```
-     sh -c "alembic upgrade head && python -m app.seed --only-if-empty && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"
+     sh -c "alembic upgrade head && { python -m app.seed --only-if-empty || echo '[start] seed did not run; see the message above. Continuing.'; } && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"
      ```
+
+     Migrations are fatal deliberately — the wrong schema means a broken app.
+     A failed seed is not: it is logged and startup continues, because with no
+     shell on this tier an API that is up with an empty catalogue can still be
+     inspected over HTTP, while one that refuses to boot cannot.
 
 Then set the environment variables:
 

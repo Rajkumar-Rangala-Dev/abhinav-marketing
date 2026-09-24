@@ -55,9 +55,15 @@ services:
     # owner's edits and un-hiding products they had deactivated.
     #
     # One worker: a free instance has 512 MB, and two would be fighting over it.
+    # Migrations are fatal on purpose: the wrong schema means a broken app, and
+    # serving anyway would corrupt data. A failed seed is not fatal — it is
+    # logged and startup continues. With no shell on the free tier, an API that
+    # is up with an empty catalogue can at least be inspected over HTTP, whereas
+    # a service that refuses to boot can only be guessed at.
     dockerCommand: >-
       sh -c "alembic upgrade head &&
-      python -m app.seed --only-if-empty &&
+      { python -m app.seed --only-if-empty ||
+      echo '[start] seed did not run; see the message above. Continuing.'; } &&
       exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
       --workers 1 --proxy-headers --forwarded-allow-ips='*'"
 
