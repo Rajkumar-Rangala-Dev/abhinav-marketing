@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Ghee jar illustration">
+  <rect width="400" height="400" fill="#fffbeb"/>
+  <g transform="translate(200 210)">
+    <rect x="-70" y="-110" width="140" height="30" rx="8" fill="#b45309"/>
+    <path d="M-74 -80h148v128a30 30 0 0 1-30 30h-88a30 30 0 0 1-30-30z" fill="#fcd34d"/>
+    <path d="M-74 -80h60v158h-30a30 30 0 0 1-30-30z" fill="#fde68a"/>
+    <rect x="-52" y="-24" width="104" height="56" rx="6" fill="#ffffff" opacity=".85"/>
+    <text x="0" y="14" font-family="system-ui, sans-serif" font-size="26" font-weight="700" fill="#b45309" text-anchor="middle">GHEE</text>
+  </g>
+  <text x="200" y="372" font-family="system-ui, sans-serif" font-size="21" font-weight="600" fill="#b45309" text-anchor="middle">Abhinav Marketing</text>
+</svg>

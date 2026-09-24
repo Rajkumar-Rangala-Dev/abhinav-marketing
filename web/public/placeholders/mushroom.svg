@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Mushroom illustration">
+  <rect width="400" height="400" fill="#f0fdf4"/>
+  <g transform="translate(200 215)">
+    <path d="M-95 0c0-52 43-95 95-95s95 43 95 95c0 12-10 18-24 18h-142c-14 0-24-6-24-18z" fill="#d6c3b0"/>
+    <path d="M-95 0c0-52 43-95 95-95v113h-71c-14 0-24-6-24-18z" fill="#e6d7c8"/>
+    <ellipse cx="-40" cy="-52" rx="16" ry="11" fill="#c9b39d" opacity=".7"/>
+    <ellipse cx="34" cy="-64" rx="12" ry="8" fill="#c9b39d" opacity=".7"/>
+    <ellipse cx="52" cy="-30" rx="9" ry="6" fill="#c9b39d" opacity=".7"/>
+    <path d="M-30 18h60c0 42-6 74-8 88a22 22 0 0 1-44 0c-2-14-8-46-8-88z" fill="#f5efe6"/>
+    <path d="M-30 18h30v110a22 22 0 0 1-22-22c-2-14-8-46-8-88z" fill="#fffdf8"/>
+  </g>
+  <text x="200" y="372" font-family="system-ui, sans-serif" font-size="21" font-weight="600" fill="#15803d" text-anchor="middle">Abhinav Marketing</text>
+</svg>

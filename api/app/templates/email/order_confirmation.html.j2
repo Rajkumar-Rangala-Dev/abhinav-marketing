@@ -1,0 +1,37 @@
+{% extends "_layout.html.j2" %}
+{% block subject_line %}Order {{ order.order_number }}{% endblock %}
+
+{% block content %}
+<p style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a;">
+  Thank you, {{ customer_name }}
+</p>
+
+<p style="margin:0 0 4px;font-size:14px;color:#475569;">
+  {% if order.is_prepaid %}
+    We have received your payment and your order is confirmed. We will pack it and
+    have it with you in your chosen slot.
+  {% else %}
+    We have received your order. We will confirm it shortly and collect
+    {{ order.total_paise | inr }} in cash when we deliver.
+  {% endif %}
+</p>
+
+<p style="margin:12px 0 0;font-size:14px;color:#0f172a;">
+  Order number <strong>{{ order.order_number }}</strong>
+</p>
+
+{% include "_order_table.html.j2" %}
+
+<p style="margin:20px 0 0;">
+  <a href="{{ web_base_url }}/orders/{{ order.order_number }}"
+     style="display:inline-block;background-color:#16a34a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:600;">
+    Track this order
+  </a>
+</p>
+
+{% if order.customer_note %}
+<p style="margin:20px 0 0;font-size:13px;color:#64748b;">
+  <strong>Your note:</strong> {{ order.customer_note }}
+</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,21 @@
+Your order has been {{ cancelled_word }}
+
+{{ body }}
+{% if reason %}
+
+Reason: {{ reason }}
+{% endif %}
+{% if refund_paise %}
+
+Refund of {{ refund_paise | inr }} started. It goes back to the account you paid
+from, usually within 5 to 7 working days depending on your bank.
+{% endif %}
+
+Order {{ order.order_number }}
+{{ order.item_summary }}
+Total {{ order.total_paise | inr }}
+
+Shop again: {{ web_base_url }}/products
+
+Questions? Call {{ store_phone }}.
+{{ store_name }}, Visakhapatnam

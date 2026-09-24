@@ -1,0 +1,146 @@
+# ---------------------------------------------------------------------------
+# Render blueprint for the Abhinav Marketing API and its database.
+#
+# The web front end is deployed separately on Vercel; see docs/DEPLOYMENT.md.
+# Apply this with Render's "New > Blueprint" and point it at this repository.
+#
+# Secrets are marked `sync: false`, which means Render prompts for them once and
+# never stores them in this file. Do not put real keys here.
+# ---------------------------------------------------------------------------
+
+databases:
+  - name: abhinav-postgres
+    databaseName: abhinav_marketing
+    user: abhinav
+    plan: basic-256mb
+    region: singapore # closest Render region to Visakhapatnam
+    postgresMajorVersion: "16"
+    # Render's managed daily backups cover a platform failure. Take the
+    # off-platform dump described in docs/DEPLOYMENT.md as well.
+    storageAutoscalingEnabled: true
+
+services:
+  - type: web
+    name: abhinav-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    plan: starter
+    region: singapore
+    healthCheckPath: /ready
+    autoDeployTrigger: commit
+
+    # Migrations run once per deploy, before the new instance takes traffic.
+    # Keeping them out of the container CMD stops replicas racing each other.
+    preDeployCommand: alembic upgrade head
+
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: WEB_CONCURRENCY
+        value: "2"
+
+      - key: DATABASE_URL
+        fromDatabase:
+          name: abhinav-postgres
+          property: connectionString
+
+      # Generated once by Render. Rotating it signs every customer out.
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "30"
+
+      # Must exactly match the Vercel domain, scheme included, or the browser
+      # blocks every API call.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      - key: WEB_BASE_URL
+        sync: false
+
+      - key: STORE_NAME
+        value: Abhinav Marketing
+      - key: STORE_EMAIL
+        sync: false
+      - key: STORE_PHONE
+        sync: false
+
+      # Razorpay live credentials. The webhook secret is set in the Razorpay
+      # dashboard and must match exactly, or webhooks are rejected as forged.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Abhinav Marketing
+
+  # Releases the stock held by online orders that were never paid for, so items
+  # do not stay invisible after a customer abandons Razorpay Checkout.
+  - type: cron
+    name: abhinav-expire-pending-payments
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    plan: starter
+    region: singapore
+    schedule: "*/10 * * * *"
+    dockerCommand: python -m app.jobs.expire_pending_payments
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: abhinav-postgres
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        fromService:
+          name: abhinav-api
+          type: web
+          envVarKey: JWT_SECRET_KEY
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: EMAIL_FROM
+        sync: false

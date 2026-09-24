@@ -1,0 +1,29 @@
+Thank you, {{ customer_name }}
+
+{% if order.is_prepaid %}
+We have received your payment and your order is confirmed.
+{% else %}
+We have received your order. We will collect {{ order.total_paise | inr }} in cash on delivery.
+{% endif %}
+
+Order number: {{ order.order_number }}
+
+Items
+{% for item in order.line_items %}
+- {{ item.product_name }} ({{ item.variant_label }}) x {{ item.qty }} = {{ item.line_total_paise | inr }}
+{% endfor %}
+
+Subtotal: {{ order.subtotal_paise | inr }}
+Delivery: {% if order.delivery_fee_paise == 0 %}Free{% else %}{{ order.delivery_fee_paise | inr }}{% endif %}
+Total: {{ order.total_paise | inr }}
+
+Delivery
+{{ order.delivery_date_display }}, {{ order.delivery_slot_label }}
+{{ order.address_one_line }}
+{{ order.contact_name }}, {{ order.contact_phone }}
+Payment: {{ order.payment_method_display }}
+
+Track your order: {{ web_base_url }}/orders/{{ order.order_number }}
+
+Questions? Call {{ store_phone }}.
+{{ store_name }}, Visakhapatnam

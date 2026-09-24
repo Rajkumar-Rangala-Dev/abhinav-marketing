@@ -1,0 +1,16 @@
+{{ headline }}
+
+{{ body }}
+
+Order {{ order.order_number }}
+{{ order.item_summary }}
+Total {{ order.total_paise | inr }} ({{ order.payment_method_display }})
+Delivery {{ order.delivery_date_display }}, {{ order.delivery_slot_label }}
+{% if show_address %}
+Delivering to {{ order.address_one_line }}
+{% endif %}
+
+View your order: {{ web_base_url }}/orders/{{ order.order_number }}
+
+Questions? Call {{ store_phone }}.
+{{ store_name }}, Visakhapatnam

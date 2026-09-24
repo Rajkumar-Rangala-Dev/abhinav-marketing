@@ -1,0 +1,77 @@
+# Releases stock held by online orders that were abandoned at the payment step.
+#
+# This is the free-tier alternative to the Render cron service in render.yaml.
+# Render cron jobs are not included in the free plan, and GitHub Actions
+# schedules are free, so on the free stack this workflow is what keeps abandoned
+# checkouts from permanently hiding stock.
+#
+# Setup: add a repository secret named DATABASE_URL holding the connection
+# string for your production database (Settings > Secrets and variables >
+# Actions). Use the pooled connection string if your provider offers one.
+#
+# Note: GitHub's scheduler is best-effort and runs late under load. That is fine
+# here, because the job only cancels orders already older than the TTL. If you
+# need punctual runs, use the Render cron service on a paid plan instead.
+
+name: Expire pending payments
+
+on:
+  schedule:
+    # Every 15 minutes. GitHub rejects schedules more frequent than every 5.
+    - cron: "*/15 * * * *"
+  # Lets you run it by hand from the Actions tab, including as a dry run.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report what would be cancelled without changing anything"
+        type: boolean
+        default: false
+
+concurrency:
+  # Never let two runs cancel the same orders at once.
+  group: expire-pending-payments
+  cancel-in-progress: false
+
+jobs:
+  expire:
+    name: Release abandoned checkout stock
+    runs-on: ubuntu-latest
+    # Skip on forks, which have no access to the secret anyway.
+    if: github.repository_owner != ''
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ENVIRONMENT: production
+      # The job never signs a token, but settings validation requires the key.
+      JWT_SECRET_KEY: unused-by-this-job-but-required-by-settings
+      EMAIL_BACKEND: console
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail early if the database secret is missing
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL secret is not set. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+
+      - name: Expire pending payments
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python -m app.jobs.expire_pending_payments --dry-run
+          else
+            python -m app.jobs.expire_pending_payments
+          fi

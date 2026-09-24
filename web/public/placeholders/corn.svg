@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Sweet corn illustration">
+  <rect width="400" height="400" fill="#fffbeb"/>
+  <g transform="translate(200 200)">
+    <path d="M-88 40c-26-40-18-96 22-124 40-28 96-16 120 26 16 28 8 66-18 92-26 26-70 32-98 20-12-4-20-8-26-14z" fill="#4ade80" opacity=".45"/>
+    <ellipse cx="6" cy="-6" rx="52" ry="112" fill="#f59e0b"/>
+    <ellipse cx="-10" cy="-6" rx="34" ry="106" fill="#fbbf24"/>
+    <g fill="#fde68a" opacity=".85">
+      <circle cx="-14" cy="-78" r="8"/><circle cx="10" cy="-78" r="8"/>
+      <circle cx="-26" cy="-54" r="8"/><circle cx="-2" cy="-54" r="8"/><circle cx="22" cy="-54" r="8"/>
+      <circle cx="-14" cy="-30" r="8"/><circle cx="10" cy="-30" r="8"/><circle cx="34" cy="-30" r="8"/>
+      <circle cx="-26" cy="-6" r="8"/><circle cx="-2" cy="-6" r="8"/><circle cx="22" cy="-6" r="8"/>
+      <circle cx="-14" cy="18" r="8"/><circle cx="10" cy="18" r="8"/><circle cx="34" cy="18" r="8"/>
+      <circle cx="-26" cy="42" r="8"/><circle cx="-2" cy="42" r="8"/><circle cx="22" cy="42" r="8"/>
+      <circle cx="-14" cy="66" r="8"/><circle cx="10" cy="66" r="8"/>
+    </g>
+    <path d="M56 -70c34 22 44 74 22 122-30-30-36-84-22-122z" fill="#22c55e"/>
+    <path d="M-64 -60c-32 26-36 78-10 124 28-34 28-88 10-124z" fill="#16a34a"/>
+  </g>
+  <text x="200" y="372" font-family="system-ui, sans-serif" font-size="21" font-weight="600" fill="#b45309" text-anchor="middle">Abhinav Marketing</text>
+</svg>

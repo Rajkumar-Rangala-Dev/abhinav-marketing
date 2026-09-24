@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Milk and dairy illustration">
+  <rect width="400" height="400" fill="#f8fafc"/>
+  <g transform="translate(200 210)">
+    <path d="M-58 -96h116l-14 26v146a18 18 0 0 1-18 18h-52a18 18 0 0 1-18-18v-146z" fill="#e2e8f0"/>
+    <path d="M-58 -96h58v190h-40a18 18 0 0 1-18-18v-146z" fill="#f1f5f9"/>
+    <path d="M-58 -96h116l-14 26h-88z" fill="#cbd5e1"/>
+    <rect x="-58" y="-4" width="116" height="60" rx="6" fill="#16a34a"/>
+    <text x="0" y="36" font-family="system-ui, sans-serif" font-size="30" font-weight="700" fill="#ffffff" text-anchor="middle">MILK</text>
+    <ellipse cx="0" cy="-96" rx="58" ry="12" fill="#94a3b8"/>
+  </g>
+  <text x="200" y="372" font-family="system-ui, sans-serif" font-size="21" font-weight="600" fill="#15803d" text-anchor="middle">Abhinav Marketing</text>
+</svg>

@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-sans: "Inter", system-ui, sans-serif;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased;
+  }
+
+  /* Visible focus for keyboard users on every interactive element. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-600 ring-offset-2;
+  }
+
+  /* Respect a user's reduced-motion preference. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .skip-link {
+    @apply absolute left-4 top-4 z-50 -translate-y-20 rounded-md bg-brand-700 px-4 py-2 text-sm
+      font-medium text-white transition-transform focus:translate-y-0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Motion
+ *
+ * Scroll-linked effects run on a CSS view() timeline rather than a scroll
+ * listener, so the browser drives them on the compositor thread: no JavaScript,
+ * nothing added to the bundle, and no jank on a mid-range phone. Browsers
+ * without scroll-driven animation support render the finished state, which is
+ * exactly the page as it looked before any of this was added, so nothing is
+ * ever hidden from them.
+ *
+ * Every rule sits inside `prefers-reduced-motion: no-preference`. That is
+ * deliberate rather than relying on the blanket override in @layer base: for a
+ * scroll-driven animation the duration is derived from the range, so forcing
+ * `animation-duration` to near-zero is not a dependable way to switch these off.
+ * ------------------------------------------------------------------------- */
+
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 1.5rem, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Drifts an image against the scroll direction. The scale keeps the frame
+ * filled at both ends of the travel, and is kept deliberately small: this runs
+ * on product photos, and every extra percent of scale crops the product. */
+@keyframes parallax-drift {
+  from {
+    transform: translate3d(0, -3.5%, 0) scale(1.08);
+  }
+  to {
+    transform: translate3d(0, 3.5%, 0) scale(1.08);
+  }
+}
+
+/* The hero's decorative blobs, moving at different rates to imply depth. */
+@keyframes parallax-slow {
+  from {
+    transform: translate3d(0, -3%, 0);
+  }
+  to {
+    transform: translate3d(0, 12%, 0);
+  }
+}
+
+@keyframes parallax-fast {
+  from {
+    transform: translate3d(0, -8%, 0);
+  }
+  to {
+    transform: translate3d(0, 26%, 0);
+  }
+}
+
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -0.5rem, 0);
+  }
+}
+
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Rises into place as it enters the viewport. */
+    .am-reveal {
+      animation: reveal-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 55%;
+    }
+
+    /* Staggered variants, so a grid row cascades instead of snapping in as one
+     * block. Discrete classes rather than calc() in animation-range, which is
+     * inconsistently supported. */
+    .am-reveal-1 {
+      animation-range: entry 9% entry 59%;
+    }
+
+    .am-reveal-2 {
+      animation-range: entry 13% entry 63%;
+    }
+
+    .am-reveal-3 {
+      animation-range: entry 17% entry 67%;
+    }
+
+    .am-parallax-media {
+      animation: parallax-drift linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+      will-change: transform;
+    }
+
+    .am-parallax-slow {
+      animation: parallax-slow linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+
+    .am-parallax-fast {
+      animation: parallax-fast linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+
+    .am-float {
+      animation: float-soft 6s ease-in-out infinite;
+    }
+  }
+
+  /* Pointer tilt. The transform reads CSS variables that the Tilt component
+   * writes, so the JavaScript only ever sets two custom properties and never
+   * touches layout. */
+  .am-tilt {
+    transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg));
+    transform-style: preserve-3d;
+    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .am-tilt[data-tilting="true"] {
+    /* While the pointer is moving, follow it closely instead of easing. */
+    transition: transform 90ms linear;
+  }
+
+  /* Lifts a layer toward the viewer inside a tilted card.
+   *
+   * The offsets arrive already in pixels rather than being derived from the
+   * rotation: CSS calc() cannot divide one dimension by another to get a plain
+   * number, so `calc(var(--tilt-ry) / 1deg)` would be invalid and silently
+   * drop the whole declaration. */
+  .am-tilt-depth {
+    transform: translate3d(var(--tilt-dx, 0px), var(--tilt-dy, 0px), 0);
+    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .am-tilt[data-tilting="true"] .am-tilt-depth {
+    transition: transform 90ms linear;
+  }
+}

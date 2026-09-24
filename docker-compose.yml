@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: abhinav_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: abhinav
+      POSTGRES_PASSWORD: abhinav_dev_password
+      POSTGRES_DB: abhinav_marketing
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U abhinav -d abhinav_marketing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: abhinav_mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI -> http://localhost:8025
+
+volumes:
+  db_data:
