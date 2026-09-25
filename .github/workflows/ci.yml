@@ -32,6 +32,13 @@ jobs:
       DATABASE_URL: postgresql+psycopg://abhinav:abhinav_dev_password@localhost:5433/abhinav_marketing
       JWT_SECRET_KEY: ci-only-secret-not-used-in-production
       EMAIL_BACKEND: memory
+      # Placeholders, never used to reach Razorpay: conftest swaps in FakeGateway.
+      # They exist so settings.razorpay_configured is true, because the app now
+      # refuses online payment unless the gateway has credentials. Without them
+      # every test that asserts online payment is offered would fail — correctly,
+      # since an unconfigured gateway genuinely cannot take a payment.
+      RAZORPAY_KEY_ID: rzp_test_ci_placeholder
+      RAZORPAY_KEY_SECRET: ci_placeholder_secret_not_real
     defaults:
       run:
         working-directory: api

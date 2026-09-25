@@ -278,7 +278,7 @@ def compute_quote(
         amount_to_free_delivery_paise=amount_to_free,
         store_open=store.is_store_open,
         cod_available=cod_available,
-        online_payment_available=store.online_payment_enabled,
+        online_payment_available=store.can_take_online_payment,
         blockers=blockers,
     )
 

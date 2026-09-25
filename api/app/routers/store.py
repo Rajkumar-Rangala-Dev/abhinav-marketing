@@ -33,7 +33,10 @@ def _to_public(store: StoreSettings) -> StoreInfoPublic:
         same_day_delivery=store.same_day_delivery,
         max_delivery_days_ahead=store.max_delivery_days_ahead,
         cod_enabled=store.cod_enabled,
-        online_payment_enabled=store.online_payment_enabled,
+        # The effective value, not the raw setting: this drives what the
+        # storefront offers, and it must not advertise a method the gateway
+        # cannot process.
+        online_payment_enabled=store.can_take_online_payment,
         cod_max_order_paise=store.cod_max_order_paise,
         is_store_open=store.is_store_open,
         # Only meaningful while shut; hide it otherwise so the UI cannot show

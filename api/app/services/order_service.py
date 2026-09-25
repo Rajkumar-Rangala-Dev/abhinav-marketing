@@ -244,7 +244,11 @@ def place_order(
         raise ValidationError(
             "Cash on delivery is not available right now.", code="cod_unavailable"
         )
-    if payload.payment_method == PaymentMethod.RAZORPAY and not store.online_payment_enabled:
+    if payload.payment_method == PaymentMethod.RAZORPAY and not store.can_take_online_payment:
+        # Covers both the owner switching it off and the gateway having no
+        # credentials. Refusing here is the last line: better a clear rejection
+        # than an order the customer believes exists and that no payment can
+        # ever be attached to.
         raise ValidationError(
             "Online payment is not available right now.", code="online_payment_unavailable"
         )

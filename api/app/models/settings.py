@@ -9,6 +9,7 @@ from sqlalchemy import Boolean, CheckConstraint, Float, Integer, String, Text, T
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.config import settings as app_settings
 from app.core.db import Base, TimestampMixin
 
 #: The store's own coordinates: Visakhapatnam. Distances are measured from here.
@@ -75,6 +76,9 @@ class StoreSettings(Base, TimestampMixin):
 
     # ---- Payment options ---------------------------------------------------
     cod_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: What the shop owner asked for. Whether it can actually be honoured is
+    #: `can_take_online_payment` below — read that, not this, when deciding what
+    #: to offer a customer.
     online_payment_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     cod_max_order_paise: Mapped[int | None] = mapped_column(Integer, default=500000)
 
@@ -109,6 +113,26 @@ class StoreSettings(Base, TimestampMixin):
             if slot.get("key") == key:
                 return slot
         return None
+
+    @property
+    def can_take_online_payment(self) -> bool:
+        """Whether online payment can actually be honoured right now.
+
+        Two conditions, and both are needed. The shop owner has to have enabled
+        it, and the gateway has to be configured with real credentials.
+
+        The second half is easy to forget, and the consequence is bad: a fresh
+        database defaults `online_payment_enabled` to True, so a deployment with
+        no Razorpay keys would advertise "Pay online" at checkout, accept the
+        order, and only then fail inside the gateway. The customer has by that
+        point been told their order exists. Offering a payment method that cannot
+        be processed is worse than not offering it at all.
+
+        Read this when deciding what to show or accept. Read the raw column only
+        in the admin console, where the owner needs to see what they set rather
+        than what is currently possible.
+        """
+        return self.online_payment_enabled and app_settings.razorpay_configured
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<StoreSettings open={self.is_store_open} radius={self.service_radius_km}km>"
