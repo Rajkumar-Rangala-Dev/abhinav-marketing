@@ -78,7 +78,19 @@ export default async function EditProductPage({ params }: PageProps) {
         </p>
       )}
 
-      <ProductForm categories={categories.filter((c) => c.is_active)} product={product} />
+      {/*
+        Hidden categories are dropped from the picker, except the one this
+        product is already in. Without that exception, editing a product whose
+        category has since been hidden would show a picker that does not contain
+        its own category, so the select would fall back to the first option and
+        saving would silently move the product elsewhere.
+      */}
+      <ProductForm
+        categories={categories.filter(
+          (c) => c.is_active || c.id === product.category_id,
+        )}
+        product={product}
+      />
     </div>
   );
 }

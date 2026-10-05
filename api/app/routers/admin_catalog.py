@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.deps import AdminUser, ClientIp, DbSession
 from app.core.rate_limit import WRITE_RATE_LIMIT
-from app.models import Product, ProductVariant
+from app.models import Category, Product, ProductVariant
 from app.schemas.admin import (
     BulkPriceRequest,
     BulkStockRequest,
@@ -79,6 +79,26 @@ def _product_admin(product: Product) -> ProductAdmin:
 # --- Categories ------------------------------------------------------------
 
 
+def _category_admin(category: Category, product_count: int) -> CategoryAdmin:
+    """Shape a category for the admin console.
+
+    The count is passed in rather than read from `category.products`: the list
+    endpoint gets it from one grouped query, and touching the relationship here
+    would issue a query per row instead.
+    """
+    return CategoryAdmin(
+        id=category.id,
+        name=category.name,
+        slug=category.slug,
+        description=category.description,
+        image_url=category.image_url,
+        sort_order=category.sort_order,
+        is_active=category.is_active,
+        product_count=product_count,
+        created_at=category.created_at,
+    )
+
+
 @router.get(
     "/categories",
     response_model=list[CategoryAdmin],
@@ -86,17 +106,7 @@ def _product_admin(product: Product) -> ProductAdmin:
 )
 def list_categories(db: DbSession, admin: AdminUser) -> list[CategoryAdmin]:
     return [
-        CategoryAdmin(
-            id=category.id,
-            name=category.name,
-            slug=category.slug,
-            description=category.description,
-            image_url=category.image_url,
-            sort_order=category.sort_order,
-            is_active=category.is_active,
-            product_count=count,
-            created_at=category.created_at,
-        )
+        _category_admin(category, count)
         for category, count in admin_catalog_service.list_categories(db)
     ]
 
@@ -113,17 +123,8 @@ def create_category(
 ) -> CategoryAdmin:
     category = admin_catalog_service.create_category(db, admin, payload, ip=ip)
     db.commit()
-    return CategoryAdmin(
-        id=category.id,
-        name=category.name,
-        slug=category.slug,
-        description=category.description,
-        image_url=category.image_url,
-        sort_order=category.sort_order,
-        is_active=category.is_active,
-        product_count=0,
-        created_at=category.created_at,
-    )
+    # A brand new category holds nothing.
+    return _category_admin(category, 0)
 
 
 @router.patch(
@@ -137,16 +138,10 @@ def update_category(
 ) -> CategoryAdmin:
     category = admin_catalog_service.update_category(db, admin, category_id, payload, ip=ip)
     db.commit()
-    return CategoryAdmin(
-        id=category.id,
-        name=category.name,
-        slug=category.slug,
-        description=category.description,
-        image_url=category.image_url,
-        sort_order=category.sort_order,
-        is_active=category.is_active,
-        product_count=0,
-        created_at=category.created_at,
+    # Read the real count: an edited category usually holds products, and
+    # returning zero made the console show "0 products" right after a rename.
+    return _category_admin(
+        category, admin_catalog_service.category_product_count(db, category.id)
     )
 
 

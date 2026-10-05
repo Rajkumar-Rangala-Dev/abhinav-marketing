@@ -168,13 +168,23 @@ def update_category(
     return category
 
 
+def category_product_count(db: Session, category_id: int) -> int:
+    """How many products sit in a category, listed or not.
+
+    Unlisted products count. They still reference the category, and the FK
+    forbids removing a referenced row, so treating a hidden product as absent
+    would offer the admin an action the database then refuses.
+    """
+    return (
+        db.scalar(select(func.count(Product.id)).where(Product.category_id == category_id)) or 0
+    )
+
+
 def delete_category(db: Session, actor: User, category_id: int, *, ip: str | None = None) -> None:
     """Deactivate a category. Refuses while it still holds products."""
     category = get_category(db, category_id)
 
-    product_count = db.scalar(
-        select(func.count(Product.id)).where(Product.category_id == category.id)
-    )
+    product_count = category_product_count(db, category.id)
     if product_count:
         raise ConflictError(
             f"{category.name} still has {product_count} product(s). Move or remove them first.",

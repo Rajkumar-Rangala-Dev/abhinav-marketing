@@ -31,7 +31,11 @@ export default async function NewProductPage() {
 
       {active.length === 0 ? (
         <Alert tone="warning" title="No categories yet">
-          Create a category first, then come back and add products to it.
+          A product has to belong to a category.{" "}
+          <Link href="/admin/categories/new" className="font-medium underline">
+            Add a category
+          </Link>{" "}
+          first, then come back here.
         </Alert>
       ) : (
         <ProductForm categories={active} />
