@@ -67,12 +67,6 @@ Copy-Item .env.example .env
 - API docs: <http://localhost:8000/docs>
 - Health: <http://localhost:8000/health>, readiness: <http://localhost:8000/ready>
 
-Seeded logins (development only, change before going live):
-
-| Role     | Email                          | Password      |
-| -------- | ------------------------------ | ------------- |
-| Admin    | `admin@abhinavmarketing.in`    | `Admin@12345` |
-| Customer | `customer@example.com`         | `Customer@123`|
 
 ### 3. Web
 
